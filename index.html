@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>如果你选择了我 · 君が僕を選んだなら — 滚动歌词播放器</title>
+  <style>
+    :root {
+      --bg-deep: #0d0e15;
+      --bg-surface: rgba(255, 255, 255, 0.05);
+      --bg-surface-hover: rgba(255, 255, 255, 0.09);
+      --border-soft: rgba(255, 255, 255, 0.1);
+      --text-primary: #f7f4ef;
+      --text-secondary: rgba(247, 244, 239, 0.65);
+      --text-muted: rgba(247, 244, 239, 0.36);
+      --accent: #f4a27e;
+      --accent-soft: rgba(244, 162, 126, 0.22);
+      --accent-glow: rgba(244, 162, 126, 0.42);
+      --rose: #d982a6;
+      --lavender: #9b8fe8;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-jp: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Ambient animated backdrop */
+    .ambient {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(244, 162, 126, 0.16), transparent 46%),
+        radial-gradient(circle at 82% 28%, rgba(155, 143, 232, 0.15), transparent 48%),
+        radial-gradient(circle at 52% 85%, rgba(217, 130, 166, 0.13), transparent 52%),
+        linear-gradient(155deg, #0d0e15 0%, #161322 50%, #12101a 100%);
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(85px);
+      opacity: 0.42;
+      transition: opacity 0.8s ease;
+      animation: floatOrb 18s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 420px;
+      height: 420px;
+      background: radial-gradient(circle, rgba(244, 162, 126, 0.5), transparent 70%);
+      top: -90px;
+      left: -60px;
+    }
+
+    .orb-2 {
+      width: 480px;
+      height: 480px;
+      background: radial-gradient(circle, rgba(155, 143, 232, 0.45), transparent 70%);
+      bottom: -140px;
+      right: -80px;
+      animation-delay: -7s;
+    }
+
+    .orb-3 {
+      width: 340px;
+      height: 340px;
+      background: radial-gradient(circle, rgba(217, 130, 166, 0.35), transparent 70%);
+      top: 42%;
+      left: 44%;
+      animation-delay: -12s;
+    }
+
+    body.is-playing .orb {
+      opacity: 0.62;
+    }
+
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(36px, -28px) scale(1.08); }
+    }
+
+    /* Main Layout */
+    .app {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 36px;
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 44px;
+      align-items: stretch;
+    }
+
+    /* Left Player Panel */
+    .player-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: rgba(22, 20, 32, 0.68);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid var(--border-soft);
+      border-radius: 28px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      overflow-y: auto;
+    }
+
+    .album-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .vinyl-stage {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      margin: 6px 0 22px;
+      display: grid;
+      place-items: center;
+    }
+
+    .vinyl-glow {
+      position: absolute;
+      inset: 14px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--accent-glow), transparent 70%);
+      filter: blur(22px);
+      opacity: 0.35;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    body.is-playing .vinyl-glow {
+      opacity: 0.85;
+      transform: scale(1.08);
+    }
+
+    .vinyl-disc {
+      position: relative;
+      width: 196px;
+      height: 196px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at center, transparent 31%, rgba(255, 255, 255, 0.04) 32%, transparent 33%),
+        repeating-radial-gradient(circle at center, #181720 0px, #181720 4px, #1f1d29 5px, #181720 6px);
+      box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.6),
+        inset 0 0 0 2px rgba(255, 255, 255, 0.07);
+      display: grid;
+      place-items: center;
+      animation: spinDisc 22s linear infinite;
+      animation-play-state: paused;
+    }
+
+    body.is-playing .vinyl-disc {
+      animation-play-state: running;
+    }
+
+    @keyframes spinDisc {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .vinyl-label {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f4a27e 0%, #d982a6 55%, #9b8fe8 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 0 0 3px rgba(13, 14, 21, 0.35);
+      color: #14121d;
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      padding: 8px;
+      line-height: 1.25;
+    }
+
+    .vinyl-hole {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #111018;
+      margin-top: 4px;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+    }
+
+    .title-zh {
+      font-size: 23px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .title-jp {
+      font-family: var(--font-jp);
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+    }
+
+    .meta-pills {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Equalizer indicator */
+    .eq-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 11px;
+    }
+
+    .eq-bars span {
+      width: 2.5px;
+      height: 4px;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: height 0.2s ease;
+    }
+
+    body.is-playing .eq-bars span:nth-child(1) { animation: eq 0.9s ease-in-out infinite alternate; }
+    body.is-playing .eq-bars span:nth-child(2) { animation: eq 0.65s ease-in-out 0.2s infinite alternate; }
+    body.is-playing .eq-bars span:nth-child(3) { animation: eq 0.8s ease-in-out 0.4s infinite alternate; }
+
+    @keyframes eq {
+      from { height: 3px; }
+      to { height: 11px; }
+    }
+
+    /* Controls */
+    .controls-block {
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .progress-area {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seek-bar {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .seek-bar::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 10px var(--accent-glow);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .seek-bar:hover::-webkit-slider-thumb {
+      transform: scale(1.2);
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .icon-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      color: var(--text-primary);
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-surface-hover);
+      transform: translateY(-1px);
+    }
+
+    .icon-btn.active {
+      color: var(--accent);
+      border-color: rgba(244, 162, 126, 0.45);
+      background: var(--accent-soft);
+    }
+
+    .play-btn {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, #f4a27e, #d982a6);
+      color: #14121d;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(244, 162, 126, 0.35);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .play-btn:hover {
+      transform: scale(1.06);
+      box-shadow: 0 14px 32px rgba(244, 162, 126, 0.5);
+    }
+
+    .play-btn:active {
+      transform: scale(0.97);
+    }
+
+    .secondary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .volume-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .vol-btn {
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      padding: 4px;
+    }
+
+    .vol-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 96px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .speed-btn, .util-btn {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      color: var(--text-secondary);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .speed-btn:hover, .util-btn:hover {
+      color: var(--text-primary);
+      background: var(--bg-surface-hover);
+    }
+
+    .audio-error {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(244, 162, 126, 0.12);
+      border: 1px solid rgba(244, 162, 126, 0.35);
+      font-size: 12px;
+      color: #ffd5c2;
+      line-height: 1.5;
+    }
+
+    .audio-error button {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 10px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #14121d;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Right Lyrics Panel */
+    .lyrics-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .lyrics-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 8px 16px;
+      flex-wrap: wrap;
+    }
+
+    .mode-tabs {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .mode-tab {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-family: var(--font-sans);
+      padding: 6px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .mode-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .mode-tab.active {
+      background: rgba(244, 162, 126, 0.2);
+      color: #ffd7c4;
+      font-weight: 600;
+      box-shadow: inset 0 0 0 1px rgba(244, 162, 126, 0.35);
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .offset-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 4px 8px;
+    }
+
+    .offset-ctrl button {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text-primary);
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .offset-ctrl button:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Scrolling Lyrics Stage */
+    .lyrics-viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+      padding: 28vh 16px 34vh;
+      mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 84%, transparent 100%);
+      scrollbar-width: none;
+    }
+
+    .lyrics-viewport::-webkit-scrollbar {
+      display: none;
+    }
+
+    .lyric-item {
+      position: relative;
+      padding: 16px 22px;
+      margin: 6px 0;
+      border-radius: 18px;
+      cursor: pointer;
+      transition:
+        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.45s ease,
+        filter 0.45s ease,
+        background 0.35s ease;
+      transform-origin: left center;
+      opacity: 0.34;
+      transform: scale(0.95);
+      filter: blur(0.4px);
+    }
+
+    .lyric-item:hover {
+      opacity: 0.78;
+      filter: blur(0);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .lyric-item.is-past {
+      opacity: 0.28;
+    }
+
+    .lyric-item.is-past:hover {
+      opacity: 0.72;
+    }
+
+    .lyric-item.is-near {
+      opacity: 0.56;
+      filter: blur(0);
+      transform: scale(0.97);
+    }
+
+    .lyric-item.is-active {
+      opacity: 1;
+      filter: blur(0);
+      transform: scale(1.03);
+      background: linear-gradient(90deg, rgba(244, 162, 126, 0.14) 0%, rgba(255, 255, 255, 0.04) 85%, transparent 100%);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .lyric-time {
+      position: absolute;
+      right: 18px;
+      top: 18px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .lyric-item:hover .lyric-time,
+    .lyric-item.is-active .lyric-time {
+      opacity: 1;
+    }
+
+    .lyric-kana {
+      font-family: var(--font-jp);
+      font-size: 13px;
+      color: rgba(244, 162, 126, 0.85);
+      margin-bottom: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .lyric-zh {
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1.42;
+      color: var(--text-primary);
+      letter-spacing: 0.015em;
+    }
+
+    .lyric-item.is-active .lyric-zh {
+      color: #fffaf5;
+      text-shadow: 0 2px 24px rgba(244, 162, 126, 0.28);
+    }
+
+    .lyric-jp {
+      font-family: var(--font-jp);
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      margin-top: 5px;
+    }
+
+    /* Mode overrides */
+    body[data-mode="ja-zh"] .lyric-jp {
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-top: 0;
+      margin-bottom: 5px;
+      order: 1;
+    }
+    body[data-mode="ja-zh"] .lyric-zh {
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      order: 2;
+    }
+    body[data-mode="ja-zh"] .lyric-lines {
+      display: flex;
+      flex-direction: column;
+    }
+    body[data-mode="ja-zh"] .lyric-item.is-active .lyric-zh {
+      color: #ffd5c2;
+    }
+
+    body[data-mode="zh-only"] .lyric-jp,
+    body[data-mode="zh-only"] .lyric-kana {
+      display: none;
+    }
+    body[data-mode="zh-primary"] .lyric-kana {
+      display: none;
+    }
+    body[data-mode="ja-zh"] .lyric-kana {
+      display: none;
+    }
+
+    /* Instrumental line */
+    .lyric-item.is-instrumental {
+      padding: 12px 22px;
+    }
+
+    .instrumental-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+    }
+
+    .lyric-item.is-instrumental.is-active .instrumental-row {
+      color: var(--accent);
+    }
+
+    .dots {
+      display: inline-flex;
+      gap: 5px;
+    }
+
+    .dots i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.35;
+      display: block;
+    }
+
+    .lyric-item.is-instrumental.is-active .dots i:nth-child(1) { animation: pulseDot 1.2s ease-in-out infinite; }
+    .lyric-item.is-instrumental.is-active .dots i:nth-child(2) { animation: pulseDot 1.2s ease-in-out 0.25s infinite; }
+    .lyric-item.is-instrumental.is-active .dots i:nth-child(3) { animation: pulseDot 1.2s ease-in-out 0.5s infinite; }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.25; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.25); }
+    }
+
+    .line-progress {
+      margin-top: 10px;
+      height: 2px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .lyric-item.is-active .line-progress {
+      opacity: 1;
+    }
+
+    .line-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--rose));
+      border-radius: 999px;
+    }
+
+    /* Floating Recenter Pill */
+    .recenter-btn {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(28, 25, 42, 0.92);
+      border: 1px solid rgba(244, 162, 126, 0.45);
+      color: #ffd7c4;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 5;
+    }
+
+    .recenter-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      html, body {
+        overflow: auto;
+      }
+      .app {
+        height: auto;
+        min-height: 100vh;
+        grid-template-columns: 1fr;
+        padding: 18px;
+        gap: 20px;
+      }
+      .vinyl-stage {
+        width: 150px;
+        height: 150px;
+        margin: 0 0 14px;
+      }
+      .vinyl-disc {
+        width: 140px;
+        height: 140px;
+      }
+      .vinyl-label {
+        width: 60px;
+        height: 60px;
+        font-size: 9px;
+      }
+      .lyrics-panel {
+        height: 64vh;
+      }
+      .lyric-zh {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body data-mode="zh-primary">
+  <div class="ambient">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <main class="app">
+    <section class="player-panel">
+      <div class="album-wrap">
+        <div class="vinyl-stage">
+          <div class="vinyl-glow"></div>
+          <div class="vinyl-disc">
+            <div class="vinyl-label">
+              <span>君が僕を<br>選んだなら</span>
+              <div class="vinyl-hole"></div>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="title-zh">如果你选择了我</h1>
+        <div class="title-jp">きみがぼくを選んだなら</div>
+
+        <div class="meta-pills">
+          <span class="pill">
+            <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span id="playStatusText">准备就绪</span>
+          </span>
+          <span class="pill">中日双语时间轴</span>
+        </div>
+      </div>
+
+      <div class="controls-block">
+        <div class="progress-area">
+          <input id="seekBar" class="seek-bar" type="range" min="0" max="224.4" step="0.05" value="0" aria-label="播放进度" />
+          <div class="time-row">
+            <span id="currentTime">00:00</span>
+            <span id="totalTime">03:44</span>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button id="prevLineBtn" class="icon-btn" title="上一句 (↑)" aria-label="上一句">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+
+          <button id="back5Btn" class="icon-btn" title="后退 5 秒 (←)" aria-label="后退 5 秒">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+
+          <button id="playBtn" class="play-btn" title="播放 / 暂停 (空格)" aria-label="播放或暂停">
+            <svg id="playIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+
+          <button id="fwd5Btn" class="icon-btn" title="前进 5 秒 (→)" aria-label="前进 5 秒">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+
+          <button id="nextLineBtn" class="icon-btn" title="下一句 (↓)" aria-label="下一句">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+
+        <div class="secondary-row">
+          <div class="volume-wrap">
+            <button id="muteBtn" class="vol-btn" title="静音" aria-label="静音">
+              <svg id="volIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <input id="volSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="音量" />
+          </div>
+
+          <button id="loopBtn" class="util-btn" title="单曲循环">循环: 关</button>
+          <button id="speedBtn" class="speed-btn" title="切换倍速">1.0x</button>
+        </div>
+
+        <div id="audioError" class="audio-error">
+          音频加载失败，请确认 <code>song.mp3</code> 已与本页面一同上传。
+          <br />
+          <button id="retryAudioBtn" type="button">重新加载</button>
+        </div>
+      </div>
+
+      <audio id="audio" src="./song.mp3" preload="auto" autoplay></audio>
+    </section>
+
+    <section class="lyrics-panel">
+      <div class="lyrics-toolbar">
+        <div class="mode-tabs" role="tablist" aria-label="歌词显示模式">
+          <button class="mode-tab active" data-mode="zh-primary">中文为主</button>
+          <button class="mode-tab" data-mode="ja-zh">日+中对照</button>
+          <button class="mode-tab" data-mode="full">假名+日+中</button>
+          <button class="mode-tab" data-mode="zh-only">仅中文</button>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="offset-ctrl" title="微调歌词时间轴同步">
+            <span>校准</span>
+            <button id="offsetMinus" aria-label="提前 0.1 秒">-</button>
+            <span id="offsetVal">0.0s</span>
+            <button id="offsetPlus" aria-label="延后 0.1 秒">+</button>
+          </div>
+          <button id="downloadLrcBtn" class="util-btn" title="下载 LRC 歌词文件">导出 .lrc</button>
+        </div>
+      </div>
+
+      <div id="lyricsViewport" class="lyrics-viewport">
+        <!-- Populated by JS -->
+      </div>
+
+      <button id="recenterBtn" class="recenter-btn">回到当前歌词</button>
+    </section>
+  </main>
+
+  <script>
+    const LYRICS = [
+      { time: 0.90, kana: "なあ、そんな まよったままで いないでさ", jp: "なあ、そんな迷ったままでいないでさ", zh: "喂，别一直那么犹豫不决啦" },
+      { time: 7.60, kana: "じんせい いちどきりで みじかいから", jp: "人生一度きりで短いから", zh: "毕竟人生只有一次，何其短暂" },
+      { time: 14.30, kana: "きみが ぼくを えらんで くれたなら", jp: "君が僕を選んでくれたなら", zh: "如果你愿意选择我的话" },
+      { time: 21.00, kana: "いきていく じしんが あふれて くるんだよ", jp: "生きていく自信が溢れてくるんだよ", zh: "活下去的自信就会满溢出来啊" },
+      { time: 27.60, kana: "……ひとりじゃ、やっぱり さみしいから〜", jp: "……一人じゃ、やっぱり寂しいから〜", zh: "……因为一个人，终究还是太寂寞了啊～" },
+      { time: 32.20, instrumental: true, label: "间奏 · 吉他轻奏" },
+      { time: 46.00, kana: "ためらう きもちも わかるつもりだよ", jp: "ためらう気持ちも分かるつもりだよ", zh: "你犹豫的心情，我也都明白" },
+      { time: 52.70, kana: "きような ウソなんて いえなかった", jp: "器用なウソなんて言えなかった", zh: "我从来都说不出什么巧妙的谎言" },
+      { time: 59.25, kana: "だれかを もてあそぶ ぼくじゃない", jp: "誰かを弄ぶ僕じゃない", zh: "我不是那种会玩弄别人感情的人" },
+      { time: 65.95, kana: "ただ ちゃんと いきたいだけなんだ", jp: "ただちゃんと生きたいだけなんだ", zh: "只是想要认认真真地活下去而已" },
+      { time: 72.60, kana: "ほんと、ほんと、きみと あたらしい みちへ", jp: "ほんと、ほんと、君と新しい道へ", zh: "真的、真的，想和你一起走向崭新的路途" },
+      { time: 82.40, kana: "なあ、そんな まよったままで いないでさ", jp: "なあ、そんな迷ったままでいないでさ", zh: "喂，别一直那么犹豫不决啦" },
+      { time: 89.10, kana: "じんせい いちどきりで みじかいから", jp: "人生一度きりで短いから", zh: "毕竟人生只有一次，何其短暂" },
+      { time: 95.60, kana: "きみが ぼくを えらんで くれたなら", jp: "君が僕を選んでくれたなら", zh: "如果你愿意选择我的话" },
+      { time: 102.20, kana: "いきていく じしんが あふれて くるんだよ", jp: "生きていく自信が溢れてくるんだよ", zh: "活下去的自信就会满溢出来啊" },
+      { time: 108.80, kana: "あさの どりょくも、ちいさな せいこうも", jp: "朝の努力も、小さな成功も", zh: "无论是清晨的努力，还是微小的成功" },
+      { time: 115.30, kana: "こぼれた よろこびも、わらった ひびも", jp: "こぼれた喜びも、笑った日々も", zh: "满溢而出的喜悦，还是欢笑过的岁月" },
+      { time: 120.20, kana: "としを かさねて、おとが やわらぐ ころの", jp: "年を重ねて、音が和らぐ頃の", zh: "当岁月渐长，周遭喧嚣渐渐柔和之时" },
+      { time: 126.80, kana: "なにげない よるも、おだやかな しあわせも", jp: "何気ない夜も、穏やかな幸せも", zh: "那些平淡无奇的夜晚，与安稳平静的幸福" },
+      { time: 133.30, kana: "どんな みらいも ぜんぶ きみと すごしたい", jp: "どんな未来も全部君と過ごしたい", zh: "无论怎样的未来，我全都想与你一起度过" },
+      { time: 140.80, instrumental: true, label: "间奏 · 静谧木吉他" },
+      { time: 148.20, kana: "ほんと、ほんとだよ…… あそびなんかじゃない", jp: "ほんと、ほんとだよ……遊びなんかじゃない", zh: "是真的、真的是这样……绝不是玩玩而已" },
+      { time: 154.70, kana: "すき、すきなんだ…… ぼくを しんじて", jp: "好き、好きなんだ……僕を信じて", zh: "我喜欢你，真的好喜欢你……请相信我" },
+      { time: 163.95, kana: "なあ、そんな まよったままで いないでさ", jp: "なあ、そんな迷ったままでいないでさ", zh: "喂，别一直那么犹豫不决啦" },
+      { time: 169.60, kana: "じんせい いちどきりで みじかいから", jp: "人生一度きりで短いから", zh: "毕竟人生只有一次，何其短暂" },
+      { time: 176.10, kana: "きみが ぼくを えらんで くれたなら", jp: "君が僕を選んでくれたなら", zh: "如果你愿意选择我的话" },
+      { time: 182.60, kana: "がんばる ひも、しずかな ひも、ぜんぶ いとおしい", jp: "頑張る日も、静かな日も、全部愛おしい", zh: "无论拼搏的日子，还是安静的时光，全都如此惹人怜爱" },
+      { time: 189.60, instrumental: true, label: "桥段 · 轻声告白前" },
+      { time: 197.55, kana: "なあ、きみ……", jp: "なあ、君……", zh: "呐，我说你啊……" },
+      { time: 199.70, kana: "あした、ぼくと…… デートしてくれませんか？", jp: "明日、僕と……デートしてくれませんか？", zh: "明天，能不能……和我约个会呢？" },
+      { time: 206.90, instrumental: true, label: "尾奏 · 余韵" }
+    ];
+
+    const audio = document.getElementById("audio");
+    const playBtn = document.getElementById("playBtn");
+    const playIcon = document.getElementById("playIcon");
+    const pauseIcon = document.getElementById("pauseIcon");
+    const seekBar = document.getElementById("seekBar");
+    const currentTimeEl = document.getElementById("currentTime");
+    const totalTimeEl = document.getElementById("totalTime");
+    const playStatusText = document.getElementById("playStatusText");
+    const prevLineBtn = document.getElementById("prevLineBtn");
+    const nextLineBtn = document.getElementById("nextLineBtn");
+    const back5Btn = document.getElementById("back5Btn");
+    const fwd5Btn = document.getElementById("fwd5Btn");
+    const muteBtn = document.getElementById("muteBtn");
+    const volSlider = document.getElementById("volSlider");
+    const loopBtn = document.getElementById("loopBtn");
+    const speedBtn = document.getElementById("speedBtn");
+    const lyricsViewport = document.getElementById("lyricsViewport");
+    const recenterBtn = document.getElementById("recenterBtn");
+    const modeTabs = document.querySelectorAll(".mode-tab");
+    const offsetMinus = document.getElementById("offsetMinus");
+    const offsetPlus = document.getElementById("offsetPlus");
+    const offsetVal = document.getElementById("offsetVal");
+    const downloadLrcBtn = document.getElementById("downloadLrcBtn");
+    const audioError = document.getElementById("audioError");
+    const retryAudioBtn = document.getElementById("retryAudioBtn");
+
+    const AUDIO_SRC = "./song.mp3";
+
+    let activeIndex = -1;
+    let userScrolling = false;
+    let scrollPauseTimer = null;
+    let isSeeking = false;
+    let timeOffset = 0;
+    let speeds = [1.0, 1.2, 0.8];
+    let speedIdx = 0;
+    let rafId = null;
+    let userPaused = false;
+    let autoplayPending = false;
+
+    function unlockAutoplayOnGesture() {
+      if (autoplayPending) return;
+      autoplayPending = true;
+      playStatusText.textContent = "点击任意处开始播放";
+      const startOnGesture = (e) => {
+        if (e.target && e.target.closest && e.target.closest("#playBtn")) {
+          cleanupGestureListeners();
+          return;
+        }
+        cleanupGestureListeners();
+        userPaused = false;
+        audio.play().catch(() => {});
+      };
+      const cleanupGestureListeners = () => {
+        autoplayPending = false;
+        window.removeEventListener("pointerdown", startOnGesture, true);
+        window.removeEventListener("keydown", startOnGesture, true);
+      };
+      window.addEventListener("pointerdown", startOnGesture, true);
+      window.addEventListener("keydown", startOnGesture, true);
+    }
+
+    function tryAutoplay() {
+      if (userPaused || !audio.paused) return;
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        playPromise.catch((err) => {
+          if (err && err.name === "NotAllowedError") {
+            unlockAutoplayOnGesture();
+          }
+        });
+      }
+    }
+
+    function formatClock(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function formatLrcTime(sec) {
+      if (sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, "0") + ":" + s.toFixed(2).padStart(5, "0");
+    }
+
+    function renderLyrics() {
+      lyricsViewport.innerHTML = "";
+      LYRICS.forEach((line, idx) => {
+        const el = document.createElement("div");
+        el.className = "lyric-item" + (line.instrumental ? " is-instrumental" : "");
+        el.dataset.index = idx;
+
+        const timeTag = `<span class="lyric-time">${formatClock(line.time)}</span>`;
+        if (line.instrumental) {
+          el.innerHTML = `
+            ${timeTag}
+            <div class="instrumental-row">
+              <span class="dots"><i></i><i></i><i></i></span>
+              <span>${line.label}</span>
+            </div>
+            <div class="line-progress"><div class="line-progress-fill"></div></div>
+          `;
+        } else {
+          el.innerHTML = `
+            ${timeTag}
+            <div class="lyric-kana">${line.kana}</div>
+            <div class="lyric-lines">
+              <div class="lyric-zh">${line.zh}</div>
+              <div class="lyric-jp">${line.jp}</div>
+            </div>
+            <div class="line-progress"><div class="line-progress-fill"></div></div>
+          `;
+        }
+
+        el.addEventListener("click", () => {
+          jumpTo(Math.max(0, line.time - timeOffset));
+        });
+        lyricsViewport.appendChild(el);
+      });
+    }
+
+    function jumpTo(targetSec, autoplay = true) {
+      audio.currentTime = Math.max(0, Math.min(audio.duration || 224.4, targetSec));
+      userScrolling = false;
+      recenterBtn.classList.remove("visible");
+      syncLyrics(true);
+      if (autoplay && audio.paused) {
+        audio.play().catch(() => {});
+      }
+    }
+
+    function getActiveIndex(t) {
+      const effective = t + timeOffset;
+      let found = -1;
+      for (let i = 0; i < LYRICS.length; i++) {
+        if (effective >= LYRICS[i].time) found = i;
+        else break;
+      }
+      return found;
+    }
+
+    function scrollToLine(index, instant = false) {
+      if (index < 0) return;
+      const el = lyricsViewport.children[index];
+      if (!el) return;
+      const targetTop = el.offsetTop - lyricsViewport.clientHeight * 0.36 + el.clientHeight / 2;
+      lyricsViewport.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: instant ? "auto" : "smooth"
+      });
+    }
+
+    function syncLyrics(forceScroll = false) {
+      const t = audio.currentTime;
+      const dur = audio.duration || 224.4;
+      if (!isSeeking) {
+        seekBar.value = t;
+        updateSeekTrack(t, dur);
+      }
+      currentTimeEl.textContent = formatClock(t);
+
+      const newIdx = getActiveIndex(t);
+      const items = lyricsViewport.children;
+
+      if (newIdx !== activeIndex) {
+        activeIndex = newIdx;
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          item.classList.toggle("is-active", i === activeIndex);
+          item.classList.toggle("is-past", i < activeIndex);
+          item.classList.toggle("is-near", Math.abs(i - activeIndex) === 1);
+          if (i !== activeIndex) {
+            const fill = item.querySelector(".line-progress-fill");
+            if (fill) fill.style.width = i < activeIndex ? "100%" : "0%";
+          }
+        }
+        if ((!userScrolling || forceScroll) && activeIndex >= 0) {
+          scrollToLine(activeIndex);
+        }
+      }
+
+      if (activeIndex >= 0 && items[activeIndex]) {
+        const start = LYRICS[activeIndex].time;
+        const end = activeIndex + 1 < LYRICS.length ? LYRICS[activeIndex + 1].time : dur;
+        const ratio = Math.max(0, Math.min(1, ((t + timeOffset) - start) / Math.max(0.4, end - start)));
+        const fill = items[activeIndex].querySelector(".line-progress-fill");
+        if (fill) fill.style.width = (ratio * 100).toFixed(1) + "%";
+      }
+    }
+
+    function updateSeekTrack(val, max) {
+      const pct = max > 0 ? (val / max) * 100 : 0;
+      seekBar.style.background = `linear-gradient(90deg, var(--accent) ${pct}%, rgba(255,255,255,0.12) ${pct}%)`;
+    }
+
+    function tick() {
+      syncLyrics();
+      if (!audio.paused && !audio.ended) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function setPlayingUI(playing) {
+      document.body.classList.toggle("is-playing", playing);
+      playIcon.style.display = playing ? "none" : "block";
+      pauseIcon.style.display = playing ? "block" : "none";
+      playStatusText.textContent = playing ? "正在播放" : "已暂停";
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (audio.paused) {
+        userPaused = false;
+        audio.play().catch(() => {});
+      } else {
+        userPaused = true;
+        audio.pause();
+      }
+    });
+
+    audio.addEventListener("loadedmetadata", () => {
+      audioError.style.display = "none";
+      seekBar.max = audio.duration || 224.4;
+      totalTimeEl.textContent = formatClock(audio.duration || 224.4);
+      updateSeekTrack(audio.currentTime, seekBar.max);
+    });
+
+    audio.addEventListener("canplay", () => {
+      audioError.style.display = "none";
+      tryAutoplay();
+    }, { once: true });
+
+    audio.addEventListener("error", () => {
+      audioError.style.display = "block";
+      playStatusText.textContent = "加载失败";
+    });
+
+    retryAudioBtn.addEventListener("click", () => {
+      audioError.style.display = "none";
+      playStatusText.textContent = "正在加载...";
+      audio.src = AUDIO_SRC;
+      audio.load();
+      userPaused = false;
+      tryAutoplay();
+    });
+
+    audio.addEventListener("play", () => {
+      setPlayingUI(true);
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(tick);
+    });
+
+    audio.addEventListener("pause", () => {
+      setPlayingUI(false);
+      cancelAnimationFrame(rafId);
+      syncLyrics();
+    });
+
+    audio.addEventListener("ended", () => {
+      setPlayingUI(false);
+      cancelAnimationFrame(rafId);
+      syncLyrics();
+    });
+
+    audio.addEventListener("timeupdate", () => syncLyrics());
+    audio.addEventListener("seeked", () => syncLyrics(true));
+
+    seekBar.addEventListener("input", () => {
+      isSeeking = true;
+      const val = parseFloat(seekBar.value);
+      currentTimeEl.textContent = formatClock(val);
+      updateSeekTrack(val, parseFloat(seekBar.max));
+    });
+
+    seekBar.addEventListener("change", () => {
+      isSeeking = false;
+      jumpTo(parseFloat(seekBar.value), !audio.paused);
+    });
+
+    prevLineBtn.addEventListener("click", () => {
+      const idx = Math.max(0, activeIndex - 1);
+      jumpTo(Math.max(0, LYRICS[idx].time - timeOffset));
+    });
+
+    nextLineBtn.addEventListener("click", () => {
+      const idx = Math.min(LYRICS.length - 1, activeIndex + 1);
+      jumpTo(Math.max(0, LYRICS[idx].time - timeOffset));
+    });
+
+    back5Btn.addEventListener("click", () => jumpTo(audio.currentTime - 5, !audio.paused));
+    fwd5Btn.addEventListener("click", () => jumpTo(audio.currentTime + 5, !audio.paused));
+
+    audio.volume = parseFloat(volSlider.value);
+    volSlider.addEventListener("input", () => {
+      audio.volume = parseFloat(volSlider.value);
+      audio.muted = audio.volume === 0;
+    });
+
+    muteBtn.addEventListener("click", () => {
+      audio.muted = !audio.muted;
+      volSlider.value = audio.muted ? 0 : (audio.volume || 0.9);
+    });
+
+    loopBtn.addEventListener("click", () => {
+      audio.loop = !audio.loop;
+      loopBtn.textContent = audio.loop ? "循环: 开" : "循环: 关";
+      loopBtn.style.color = audio.loop ? "var(--accent)" : "";
+    });
+
+    speedBtn.addEventListener("click", () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      const spd = speeds[speedIdx];
+      audio.playbackRate = spd;
+      speedBtn.textContent = spd.toFixed(1) + "x";
+    });
+
+    // Manual scroll handling
+    let programmaticScroll = false;
+    const origScrollTo = lyricsViewport.scrollTo.bind(lyricsViewport);
+    lyricsViewport.scrollTo = (...args) => {
+      programmaticScroll = true;
+      origScrollTo(...args);
+      setTimeout(() => { programmaticScroll = false; }, 550);
+    };
+
+    lyricsViewport.addEventListener("wheel", () => {
+      userScrolling = true;
+      if (activeIndex >= 0) recenterBtn.classList.add("visible");
+      clearTimeout(scrollPauseTimer);
+      scrollPauseTimer = setTimeout(() => {
+        userScrolling = false;
+        recenterBtn.classList.remove("visible");
+        if (!audio.paused && activeIndex >= 0) scrollToLine(activeIndex);
+      }, 4500);
+    }, { passive: true });
+
+    lyricsViewport.addEventListener("touchstart", () => {
+      userScrolling = true;
+      if (activeIndex >= 0) recenterBtn.classList.add("visible");
+    }, { passive: true });
+
+    recenterBtn.addEventListener("click", () => {
+      userScrolling = false;
+      recenterBtn.classList.remove("visible");
+      scrollToLine(Math.max(0, activeIndex));
+    });
+
+    // Display mode switching
+    function setMode(mode) {
+      document.body.dataset.mode = mode;
+      modeTabs.forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+      try { localStorage.setItem("song1_lyric_mode", mode); } catch (_) {}
+      if (activeIndex >= 0) scrollToLine(activeIndex, true);
+    }
+
+    modeTabs.forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    try {
+      const saved = localStorage.getItem("song1_lyric_mode");
+      if (saved) setMode(saved);
+    } catch (_) {}
+
+    // Offset calibration
+    function updateOffset(delta) {
+      timeOffset = Math.round((timeOffset + delta) * 10) / 10;
+      offsetVal.textContent = (timeOffset > 0 ? "+" : "") + timeOffset.toFixed(1) + "s";
+      syncLyrics(true);
+    }
+
+    offsetMinus.addEventListener("click", () => updateOffset(-0.1));
+    offsetPlus.addEventListener("click", () => updateOffset(0.1));
+
+    // Export LRC
+    downloadLrcBtn.addEventListener("click", () => {
+      const lines = [
+        "[ti:きみがぼくを選んだなら（如果你选择了我）]",
+        "[la:ja/zh]",
+        "[length:03:44]"
+      ];
+      LYRICS.forEach((item) => {
+        const ts = formatLrcTime(Math.max(0, item.time - timeOffset));
+        if (item.instrumental) {
+          lines.push(`[${ts}]♪ ${item.label} ♪`);
+        } else {
+          lines.push(`[${ts}]${item.jp}`);
+          lines.push(`[${ts}]${item.zh}`);
+        }
+      });
+      const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "きみがぼくを選んだなら.lrc";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        playBtn.click();
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        back5Btn.click();
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        fwd5Btn.click();
+      } else if (e.code === "ArrowUp") {
+        e.preventDefault();
+        prevLineBtn.click();
+      } else if (e.code === "ArrowDown") {
+        e.preventDefault();
+        nextLineBtn.click();
+      }
+    });
+
+    renderLyrics();
+
+    // Automatically load and attempt to play ./song.mp3 on page open
+    audio.src = AUDIO_SRC;
+    audio.load();
+    tryAutoplay();
+  </script>
+</body>
+</html>
